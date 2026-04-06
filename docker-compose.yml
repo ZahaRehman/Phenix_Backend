@@ -1,0 +1,190 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: phenix-backend
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=${NODE_ENV}
+      - DATABASE_HOST=${DATABASE_HOST}
+      - DATABASE_PORT=${DATABASE_PORT}
+      - DATABASE_USER=${DATABASE_USER}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD}
+      - DATABASE_NAME=${DATABASE_NAME}
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
+      - KEYCLOAK_URL=${KEYCLOAK_URL}
+      - KEYCLOAK_REALM=${KEYCLOAK_REALM}
+      - KEYCLOAK_CLIENT_ID=${KEYCLOAK_CLIENT_ID}
+      - KEYCLOAK_CLIENT_SECRET=${KEYCLOAK_CLIENT_SECRET}
+      - KEYCLOAK_ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD}
+      - RESEND_API_KEY=${RESEND_API_KEY}
+      - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL}
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID}
+      - GCS_BUCKET_NAME=${GCS_BUCKET_NAME}
+      - GCP_SERVICE_ACCOUNT_JSON=${GCP_SERVICE_ACCOUNT_JSON}
+      - GCP_SERVICE_ACCOUNT=${GCP_SERVICE_ACCOUNT}
+      - EVIDENCE_SIGNED_URL_EXPIRATION_SECONDS=${EVIDENCE_SIGNED_URL_EXPIRATION_SECONDS}
+      - CLAIM_EXTRACTOR_SERVICE_URL=${CLAIM_EXTRACTOR_SERVICE_URL}
+      - CLAIM_SUMMARIZER_SERVICE_URL=${CLAIM_SUMMARIZER_SERVICE_URL}
+      - EVIDENCE_ANALYSIS_SERVICE_URL=${EVIDENCE_ANALYSIS_SERVICE_URL}
+      - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY}
+
+    volumes:
+      - ./src:/app/src
+      - ./migrations:/app/migrations
+      - ./test:/app/test
+      - ./scripts:/app/scripts
+      - ./prisma:/app/prisma
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    networks:
+      - phenix-network
+    command: npm run start:dev
+
+  # Worker service - Commented out until background job processing is implemented
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.dev
+  #   container_name: phenix-worker
+  #   environment:
+  #     - NODE_ENV=development
+  #     - DATABASE_HOST=postgres
+  #     - DATABASE_PORT=5432
+  #     - DATABASE_USER=postgres
+  #     - DATABASE_PASSWORD=postgres
+  #     - DATABASE_NAME=phenix
+  #     - REDIS_HOST=redis
+  #     - REDIS_PORT=6379
+  #   volumes:
+  #     - ./src:/app/src
+  #     - ./migrations:/app/migrations
+  #     - /app/node_modules
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_started
+  #   networks:
+  #     - phenix-network
+  #   command: npm run start:worker
+
+  postgres:
+    image: postgres:15-alpine
+    # For vector support, use: pgvector/pgvector:pg15
+    container_name: phenix-postgres
+    ports:
+      - '5435:5432'
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - phenix-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: phenix-redis
+    ports:
+      - '6380:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - phenix-network
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: phenix-redisinsight
+    ports:
+      - '8001:8001'
+    volumes:
+      - redisinsight-data:/data
+    networks:
+      - phenix-network
+    depends_on:
+      - redis
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    container_name: phenix-keycloak
+    command: start-dev --import-realm
+    environment:
+      - KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD}
+      - KC_DB=${KC_DB}
+      - KC_DB_URL_HOST=${KC_DB_URL_HOST}
+      - KC_DB_URL_DATABASE=${KC_DB_URL_DATABASE}
+      - KC_DB_USERNAME=${KC_DB_USERNAME}
+      - KC_DB_PASSWORD=${KC_DB_PASSWORD}
+      - KC_HEALTH_ENABLED=${KC_HEALTH_ENABLED}
+      - KC_METRICS_ENABLED=${KC_METRICS_ENABLED}
+      - KC_HTTP_ENABLED=${KC_HTTP_ENABLED}
+    ports:
+      - '8080:8080'
+      - '8443:8443'
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import
+      - keycloak-data:/opt/keycloak/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:8080/health/ready || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - phenix-network
+
+  # pgadmin:
+  #   image: dpage/pgadmin4:latest
+  #   container_name: phenix-pgadmin
+  #   ports:
+  #     - '5050:80'
+  #   environment:
+  #     - PGADMIN_DEFAULT_EMAIL=admin@phenix.com
+  #     - PGADMIN_DEFAULT_PASSWORD=admin
+  #   volumes:
+  #     - pgadmin-data:/var/lib/pgadmin
+  #   depends_on:
+  #     - postgres
+  #   networks:
+  #     - phenix-network
+  #   # profiles:
+  #   #   - tools
+
+networks:
+  phenix-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  redisinsight-data:
+  keycloak-data:
+  pgadmin-data:

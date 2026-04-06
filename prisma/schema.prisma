@@ -1,0 +1,28 @@
+// Prisma schema for Phenix Backend
+// Source of truth: existing SQL schema in /schema. Use `prisma db pull` to introspect.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator zod {
+  provider                 = "prisma-zod-generator"
+  output                   = "../src/shared/zod"
+  useDecimalJs             = false
+  prismaSchemaPath         = "./schema.prisma"
+  createOptionalDefaultValues = true
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Models are generated via `prisma db pull` from the running database.
+// Do not hand-edit models here; update SQL and re-run pull.
+
+// Minimal placeholder model for Prisma Client generation
+// This codebase uses raw SQL queries, so models are not needed
+model Placeholder {
+  id Int @id @default(autoincrement())
+}

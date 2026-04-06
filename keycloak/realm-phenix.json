@@ -1,0 +1,31 @@
+{
+  "realm": "phenix",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "phenix-backend",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "serviceAccountsEnabled": true,
+      "attributes": {}
+    },
+    {
+      "clientId": "phenix-frontend",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "redirectUris": ["http://localhost:5173/*", "http://localhost:3000/*"],
+      "webOrigins": ["*"]
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "admin" },
+      { "name": "staff" },
+      { "name": "viewer" }
+    ]
+  },
+  "groups": [
+    { "name": "tenant:demo-insurance" }
+  ]
+}

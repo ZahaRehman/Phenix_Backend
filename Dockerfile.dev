@@ -1,0 +1,36 @@
+# Development Dockerfile
+FROM node:20-bookworm-slim
+
+WORKDIR /app
+
+# Install development tools
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      curl \
+      netcat-openbsd \
+      postgresql-client \
+      openssl \
+      procps \
+      ca-certificates && \
+      update-ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+# Ensure latest npm
+RUN npm i -g npm@latest
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies (including dev)
+RUN npm install
+
+# Copy Prisma schema directory (for generator config)
+COPY prisma ./prisma
+
+# Copy source code (will be overridden by volume mount in docker-compose)
+COPY . .
+
+# Expose port
+EXPOSE 3000
+# Start in development mode with hot reload
+CMD ["npm", "run", "start:dev"]
